@@ -4,6 +4,7 @@
 
 #include "net/socket/custom_client_socket_factory.h"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -44,6 +45,9 @@ namespace {
 
 // INET6_ADDRSTRLEN is 46 which is enough for any IPv4 or IPv6 address string.
 constexpr size_t kLocalAddressBufferSize = 46;
+#if BUILDFLAG(IS_WIN)
+constexpr int kFramedStreamWriteChunkSize = 1024;
+#endif
 
 // A DatagramClientSocket that wraps a socket fd returned by a custom dialer.
 // This socket can be:
@@ -466,8 +470,12 @@ class ConnectedDatagramClientSocket : public DatagramClientSocket {
 
   int DoWritePayload() {
     write_state_ = WRITE_STATE_WRITE_PAYLOAD_COMPLETE;
+    int write_size = write_buffer_->BytesRemaining();
+#if BUILDFLAG(IS_WIN)
+    write_size = std::min(write_size, kFramedStreamWriteChunkSize);
+#endif
     return socket_->Write(
-        write_buffer_.get(), write_buffer_->BytesRemaining(),
+        write_buffer_.get(), write_size,
         base::BindOnce(&ConnectedDatagramClientSocket::OnWriteComplete,
                        base::Unretained(this)),
         static_cast<NetworkTrafficAnnotationTag>(write_traffic_annotation_));
